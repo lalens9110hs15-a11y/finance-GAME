@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>發薪日生存戰</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&family=Outfit:wght@600;800&display=swap">
+<style>
+/* VOICE a bright, friendly mobile game for a financial-literacy class
+   IDEA a stack of receipts and bills dealt onto your payday wallet, one slip at a time
+   PICTURE the receipt card itself, large and swipeable, with its scalloped tear-off edge
+   COLOUR NT$1000-note blue ground, paper-white slips, coral wants, green saving, red alerts, yellow joy
+   TYPE Noto Sans TC 900 titles + Noto Sans TC text, Outfit for figures
+   LAYOUT one phone screen: passbook bar on top, receipt in the middle, two big buttons below; same column centred on a laptop */
+:root{color-scheme:light dark;--bg:#2457d6;--bg2:#1a44b4;--line:rgba(255,255,255,.22);--paper:#fffdf6;--pi:#1c1c24;--need:#2457d6;--want:#e4572e;--save:#178a5c;--inv:#0e7c86;--alert:#d62839;--pick:#b45309;--joy:#ffd23f;--loss:#8a8a96}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b1838;--bg2:#16295a}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0b1838;--bg2:#16295a}
+:root[data-theme=light]{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:var(--bg);color:#fff;font:16px/1.55 "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+.num{font-family:Outfit,"Noto Sans TC",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+button{font:inherit;cursor:pointer;border:0;color:inherit}
+button:focus-visible{outline:3px solid var(--joy);outline-offset:3px}
+h1{font-size:clamp(34px,9vw,46px);font-weight:900;line-height:1.08;letter-spacing:-.02em;margin:6px 0 10px;text-wrap:balance}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#app{height:100%;max-width:480px;margin:0 auto;overflow:hidden;display:flex;flex-direction:column;gap:10px;padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.hud{background:var(--bg2);border-radius:18px;padding:10px 14px 12px}
+.hrow{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px}
+.hrow b{font-size:16px}
+.prog{height:6px;border-radius:3px;background:var(--line);margin:6px 0 10px;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--joy);transition:width .3s}
+.money{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;font-size:13px}
+.money b{display:block;font-size:17px;line-height:1.25}
+.money .bad b{color:#ffb3b3}
+.joy{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px}
+.joy .bar{flex:1;height:10px;border-radius:5px;background:var(--line);overflow:hidden}
+.joy .bar i{display:block;height:100%;background:var(--joy);transition:width .4s}
+.stage{flex:1;position:relative;display:grid;place-items:center}
+#slot{width:100%;display:grid;place-items:center}
+.card{position:relative;width:min(100%,360px);background:var(--paper);color:var(--pi);border-radius:16px 16px 0 0;box-shadow:0 18px 30px rgba(0,0,0,.25);touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;transition:transform .28s ease}
+.card::after{content:"";position:absolute;left:0;right:0;bottom:-9px;height:9px;background:radial-gradient(circle at 7px 0,var(--paper) 7px,transparent 7.5px) 0 0/14px 9px repeat-x}
+.ctop{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-radius:16px 16px 0 0;background:var(--c);color:#fff;font-weight:700;font-size:15px}
+.timer{height:5px;background:#ece5d3}
+.timer i{display:block;height:100%;width:100%;background:var(--c)}
+.cbody{padding:16px 20px 18px}
+.ico{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:var(--c);color:#fff;margin-bottom:8px}
+.ico svg{width:28px;height:28px}
+.ct{font-size:24px;font-weight:900;line-height:1.2;margin:0}
+.amt{font-size:30px;font-weight:800;color:var(--c);margin:2px 0 6px;white-space:normal;line-height:1.2}
+.cd{font-size:15px;color:#45454f;margin:0}
+.rule{border-top:2px dashed #ddd4c0;margin:12px 0 8px}
+.hint{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:700}
+.hint .l{color:var(--alert)}
+.hint .r{color:var(--save)}
+.stamp{position:absolute;top:64px;padding:2px 10px;border:4px solid;border-radius:10px;font-weight:900;font-size:22px;opacity:0;background:var(--paper);pointer-events:none}
+.stamp.L{right:14px;color:var(--alert);transform:rotate(10deg)}
+.stamp.R{left:14px;color:var(--save);transform:rotate(-10deg)}
+.shake{animation:sh .45s}
+@keyframes sh{20%,60%{translate:-8px 0}40%,80%{translate:8px 0}}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.acts button{min-height:58px;border-radius:16px;font-size:18px;font-weight:900;color:#fff;padding:6px 10px;line-height:1.2}
+#bL{background:var(--alert)}
+#bR{background:var(--save)}
+.acts.one{grid-template-columns:1fr}
+.acts.one #bL{display:none}
+.acts.one #bR{background:var(--joy);color:var(--pi)}
+.toast{position:absolute;top:0;left:50%;transform:translate(-50%,-4px);width:max-content;max-width:94%;background:var(--pi);color:#fff;padding:8px 14px;border-radius:12px;font-size:15px;font-weight:700;text-align:center;opacity:0;transition:opacity .2s;pointer-events:none;z-index:3}
+.toast.on{opacity:1}
+@media (max-height:620px){.ico{display:none}.ct{font-size:21px}.amt{font-size:26px}.hud{padding:8px 12px 10px}}
+</style>
+<main id="app">
+  <section class="hud" aria-label="你的錢包">
+    <div class="hrow"><b id="hM">第 1 個月 / 4</b><span id="hD">第 1 天</span></div>
+    <div class="prog"><i id="hP"></i></div>
+    <div class="money">
+      <div>現金<b class="num" id="vC">0</b></div>
+      <div>預備金<b class="num" id="vF">0</b></div>
+      <div>投資<b class="num" id="vI">0</b></div>
+      <div id="dW">卡債<b class="num" id="vD">0</b></div>
+    </div>
+    <div class="joy">快樂值<div class="bar"><i id="vJ" style="width:50%"></i></div><b class="num" id="vJn">50</b></div>
+  </section>
+  <section class="stage"><div class="toast" id="toast" role="status"></div><div id="slot"></div></section>
+  <div class="acts" id="acts"><button id="bL">不要</button><button id="bR">買</button></div>
+</main>
+
+<style>
+.scr{position:fixed;inset:0;z-index:5;background:var(--bg);overflow-y:auto;display:none}
+.scr.on{display:block}
+.inner{max-width:480px;margin:0 auto;padding:max(22px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.lead{font-size:17px;margin:0 0 14px}
+.sheet{background:var(--paper);color:var(--pi);border-radius:18px;padding:18px;margin-top:14px}
+.sheet h2{font-size:19px;margin:0 0 8px;line-height:1.3}
+.big{display:block;width:100%;min-height:56px;border-radius:16px;background:var(--joy);color:var(--pi);font-size:18px;font-weight:900;margin-top:16px}
+.ghost{background:transparent;border:2px solid rgba(255,255,255,.7);color:#fff;margin-top:10px}
+.months{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.months button{min-height:56px;border-radius:12px;background:var(--bg2);border:2px solid var(--line);font-size:15px;line-height:1.3;text-align:left;padding:8px 12px}
+.how{margin:0;padding:0;list-style:none}
+.how li{padding:5px 0}
+.demo{display:grid;place-items:center;padding:8px 0 16px}
+.demo .card{width:250px;transform:rotate(-4deg);pointer-events:none}
+.demo .cd{display:none}
+.rows>div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 0;border-bottom:1px dashed #ddd4c0}
+.rows>div:last-child{border:0;font-weight:900}
+.pos{color:var(--save)}
+.neg{color:var(--alert)}
+.tip{background:#fff1bd;border-radius:12px;padding:12px 14px;margin-top:14px}
+.ev{margin:8px 0;padding-left:16px;position:relative}
+.ev::before{content:"";position:absolute;left:0;top:.62em;width:7px;height:7px;border-radius:50%;background:var(--alert)}
+.mini{font-size:13px;opacity:.85;margin-top:16px}
+.sbar{display:flex;height:28px;border-radius:8px;overflow:hidden;margin:4px 0 2px;background:#eee}
+.sbar i{display:block;height:100%}
+.sl{font-size:14px;font-weight:700;margin-top:10px}
+.legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px;font-size:14px;margin-top:12px}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend span::before{content:"";width:10px;height:10px;border-radius:2px;background:var(--c);flex:none}
+.legend em{font-style:normal;flex:1}
+.mrow{display:grid;grid-template-columns:3.6em minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px;margin:6px 0}
+.mrow .b{height:14px;border-radius:4px;background:var(--save);min-width:2px}
+.mrow .b.n{background:var(--alert)}
+.badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.badges span{border-radius:999px;padding:3px 10px;font-size:14px;font-weight:700;background:#fde3e3;color:#9b1c1c}
+.badges .g{background:#dcf3e7;color:#0f6b45}
+.learn{margin:0;padding-left:1.2em}
+.learn li{margin:6px 0}
+</style>
+<section class="scr on" id="start">
+  <div class="inner">
+    <h1>發薪日生存戰</h1>
+    <p class="lead">你是剛出社會的新鮮人，月薪 32,000 元。接下來四個月，每一筆錢都由你決定：存起來、花掉，還是說不。</p>
+    <div class="demo" aria-hidden="true">
+      <div class="card" style="--c:var(--want)">
+        <div class="ctop"><span>想要</span><span class="num">4 / 11</span></div>
+        <div class="timer"><i style="width:62%"></i></div>
+        <div class="cbody">
+          <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 17v-5l5-1 3-4 4 3 6 2a2 2 0 0 1 2 2v3z"/><path d="M2 17h20"/></svg></div>
+          <p class="ct">限量球鞋</p>
+          <p class="amt num">NT$ 3,200</p>
+          <div class="rule"></div>
+          <div class="hint"><span class="l">← 不要</span><span class="r">買 →</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="sheet">
+      <h2>怎麼玩</h2>
+      <ul class="how">
+        <li><b class="pos">往右滑</b>：買、付錢或存起來</li>
+        <li><b class="neg">往左滑</b>：不要、先不付</li>
+        <li>每張卡只有 6 秒，想太久會自動跳過。訂閱例外：不取消就會自動續訂。</li>
+        <li>一分鐘一個月，四個月後看你拿到什麼稱號。</li>
+      </ul>
+    </div>
+    <button class="big" id="goFull">開始完整挑戰（約 5 分鐘）</button>
+    <p style="margin:18px 0 0;font-weight:700">只想練一個月？</p>
+    <div class="months">
+      <button data-m="1"><b>第 1 月</b><br>新手上路</button>
+      <button data-m="2"><b>第 2 月</b><br>隱藏的支出</button>
+      <button data-m="3"><b>第 3 月</b><br>天有不測風雲</button>
+      <button data-m="4"><b>第 4 月</b><br>錢滾錢</button>
+    </div>
+    <p class="mini">遊戲中的金額都是教學用的模擬數字。</p>
+  </div>
+</section>
+<section class="scr" id="scr"><div class="inner" id="scrIn"></div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const val=x=>typeof x=='function'?x():x;
+const SAL=32000,CT=6000;
+const IC={
+house:'<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
+bowl:'<path d="M3 11h18a9 9 0 0 1-18 0z"/><path d="M8 7c0-2 2-2 2-4M13 7c0-2 2-2 2-4"/>',
+bus:'<rect x="4" y="3" width="16" height="14" rx="3"/><path d="M4 10h16M7 21v-4M17 21v-4"/><circle cx="8" cy="14" r="1"/><circle cx="16" cy="14" r="1"/>',
+cup:'<path d="M6 8h12l-1.5 13h-9z"/><path d="M5 8h14M12 8l2-5"/><circle cx="10" cy="17" r="1"/><circle cx="13" cy="15" r="1"/>',
+mic:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/>',
+shoe:'<path d="M2 17v-5l5-1 3-4 4 3 6 2a2 2 0 0 1 2 2v3z"/><path d="M2 17h20"/>',
+ticket:'<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M14 7v10" stroke-dasharray="2 2"/>',
+pad:'<path d="M6 8h12a4 4 0 0 1 4 4v1a4 4 0 0 1-7 2.6L14 15h-4l-1 .6A4 4 0 0 1 2 13v-1a4 4 0 0 1 4-4z"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="12" r="1"/>',
+bag:'<path d="M5 8h14l-1 13H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
+gift:'<rect x="3" y="9" width="18" height="12" rx="1"/><path d="M3 13h18M12 9v12"/><path d="M12 9c-3 0-5-1-5-3s3-2 5 3c2-5 5-5 5-3s-2 3-5 3"/>',
+sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>',
+dumb:'<path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/>',
+tv:'<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M10 9l4 2-4 2z"/><path d="M8 21h8"/>',
+phone:'<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
+card:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',
+shield:'<path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+head:'<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><rect x="17" y="14" width="4" height="7" rx="1.5"/>',
+pig:'<path d="M4 12a7 6 0 0 1 13-3h2v3l2 1v3h-2a7 6 0 0 1-3 3v2h-3v-1.5h-3V21H7v-2.5A6 6 0 0 1 4 12z"/><circle cx="15" cy="12" r="1"/><path d="M10 7h4"/>',
+bank:'<path d="M3 9l9-5 9 5M4 9h16M6 9v8M10 9v8M14 9v8M18 9v8M3 20h18"/>',
+up:'<path d="M3 20h18"/><path d="M5 16l4-5 4 3 6-8"/><path d="M15 6h4v4"/>',
+down:'<path d="M3 20h18"/><path d="M5 6l4 6 4-3 6 8"/><path d="M15 17h4v-4"/>',
+warn:'<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>'};
+const KIND={need:['需要','var(--need)'],want:['想要','var(--want)'],save:['儲蓄','var(--save)'],inv:['投資','var(--inv)'],pick:['做決定','var(--pick)'],event:['突發事件','var(--alert)']};
+const MON=[null,
+['新手上路','分辨「需要」和「想要」，試著做到 50/30/20。','50/30/20 法則：薪水的 50% 給需要、30% 給想要、20% 存起來。先付需要，再看還剩多少可以花。'],
+['隱藏的支出','訂閱、分期和信用卡帳單，會在你沒注意的時候吃掉薪水。','分期和訂閱會先吃掉未來的薪水，簽之前先算算之後每個月還剩多少。信用卡只繳最低應繳，剩下的會一直生利息。'],
+['天有不測風雲','意外隨時會來，你準備好了嗎？','緊急預備金建議存到 3–6 個月的生活費。保險是把付不起的大風險轉給保險公司，但要看清楚理賠範圍。'],
+['錢滾錢','有閒錢可以投資，但要分清楚投資和詐騙。','風險和報酬是一體兩面。「保證獲利、穩賺不賠」幾乎都是詐騙，遇到可疑的投資，可以撥 165 反詐騙專線查證。']];
+const ACC=[{t:'騎車擦撞受傷',a:6000,d:'要看醫生、換藥，醫藥費 6,000 元。',inj:1},{t:'機車大修',a:4000,d:'早上機車發不動，修理費 4,000 元。'},{t:'手機摔壞',a:3500,d:'螢幕整片碎掉，換螢幕要 3,500 元。'}];
+let S,extra=[],raf=0,t0=0,busy=false,tt=0;
+const fresh=mode=>({phase:'menu',mode,m:0,n:0,cash:0,fund:0,dep:0,etf:0,etfIn:0,scam:0,scamLost:0,debt:0,happy:50,sub:0,inst:0,ins:0,low:0,rev:0,sold:0,acc:0,accCard:0,accMsg:'',inc:0,t:{need:0,want:0},mt:{need:0,want:0,loss:0},pend:[],deck:[],i:0,hist:[],intro:[],sum:null,nw0:0});
+const joy=d=>{S.happy=Math.max(0,Math.min(100,S.happy+d))};
+const tally=(a,c)=>{S.t[c]+=a;S.mt[c]+=a};
+const cash=d=>{S.cash+=d;if(S.cash<0){extra.push('現金不夠，刷卡 '+fmt(-S.cash)+' 元');S.debt+=-S.cash;S.cash=0}};
+const pay=(a,c)=>{tally(a,c);cash(-a)};
+const loss=a=>{S.mt.loss+=a;cash(-a)};
+const put=(a,k)=>{if(S.cash<a)return false;S.cash-=a;S[k]+=a;return true};
+const nw=()=>S.cash+S.fund+S.dep+S.etf+S.scam-S.debt;
+const dropEtf=()=>{const l=Math.round(S.etf*.1);S.etf-=l;S.mt.loss+=l;return l};
+
+const K={
+rent:{i:'house',t:'房租',a:8000,k:'need',d:'每月 5 號要繳給房東。'},
+food:{i:'bowl',t:'這個月的餐費',a:6000,k:'need',d:'一天大約 200 元，三餐都要吃。'},
+trans:{i:'bus',t:'交通＋電信費',a:1800,k:'need',d:'通勤月票加上手機月租。'},
+fixed:{i:'house',t:'房租＋餐費＋交通電信',a:15800,k:'need',d:'每個月固定要付的生活費。'},
+tea:{i:'cup',t:'一週的手搖飲',a:350,k:'want',h:4,d:'一杯 50 元，每天一杯。'},
+ktv:{i:'mic',t:'朋友揪唱歌',a:800,k:'want',h:8,d:'大家都去，只有你不去好像怪怪的。'},
+shoes:{i:'shoe',t:'限量球鞋',a:3200,k:'want',h:15,d:'今天不買就沒了！'},
+concert:{i:'ticket',t:'演唱會門票',a:3800,k:'want',h:18,d:'喜歡的歌手來台灣開唱。'},
+game:{i:'pad',t:'新出的遊戲',a:1690,k:'want',h:10,d:'朋友都在玩，只差你一個。'},
+sale:{i:'bag',t:'網購限時特價外套',a:1500,k:'want',h:6,d:'放在購物車好久，今天打七折。'},
+dinner:{i:'bowl',t:'月底同事聚餐',a:1200,k:'want',h:8,d:'吃到飽餐廳，順便聯絡感情。'},
+fund:{i:'pig',t:'存緊急預備金',a:3000,k:'save',d:'專門應付意外的錢，建議慢慢存到 3–6 個月的生活費。'},
+sub:{i:'tv',t:'串流平台訂閱',a:290,as:'290 / 月',k:'pick',rl:'繼續訂閱',ll:'取消',to:'R',tm:'沒來得及取消，自動續訂了！',d:'免費試用到期，不取消就自動續訂，之後每個月扣 290。',R(){S.sub=1;pay(290,'want');joy(5);return '之後每個月自動扣 290'},L(){return '取消成功，每月省下 290'}},
+phone:{i:'phone',t:'新手機 0 利率分期',a:1500,as:'1,500 × 12 期',k:'pick',rl:'分期買',ll:'不買',d:'每期看起來很輕鬆，但接下來一整年，每個月都會先被扣掉 1,500。',R(){S.inst=11;pay(1500,'want');joy(20);return '新手機到手！快樂 +20，之後每月自動扣 1,500'},L(){return '舊手機還能用，不買'}},
+bill:{i:'card',t:'信用卡帳單',a:3000,k:'pick',rl:'全額繳清',ll:'只繳最低 300',to:'L',tm:'沒處理帳單，只被扣了最低應繳。',d:'上個月刷卡買生活用品的帳單。只繳最低應繳，剩下的會開始算循環利息。',R(){pay(3000,'need');return '帳單繳清，不用付利息'},L(){pay(300,'need');tally(2700,'need');S.debt+=2700;return '剩下的 2,700 變成卡債，下個月開始算利息'}},
+gift:{i:'gift',t:'好朋友的生日禮物',a:1000,k:'want',h:8,d:'送禮是心意，也要量力而為。'},
+trip:{i:'sun',t:'週末小旅行',a:4500,k:'want',h:20,d:'和朋友去花蓮兩天一夜。'},
+gym:{i:'dumb',t:'健身房月費',a:1200,k:'want',h:8,d:'辦了會員，會不會真的去？'},
+insure:{i:'shield',t:'意外險',a:300,as:'300 / 月',k:'pick',rl:'投保',ll:'不保',d:'意外受傷可以理賠醫藥費，但機車、手機維修不在理賠範圍。',R(){S.ins=1;pay(300,'need');return '已投保，之後每月自動扣 300'},L(){return '這次先不保'}},
+earbuds:{i:'head',t:'新款無線耳機',a:2990,k:'want',h:12,d:'舊的還能用，可是新的有降噪。'},
+bbq:{i:'bowl',t:'和朋友吃燒肉',a:1200,k:'want',h:8,d:'慶祝朋友找到新工作。'},
+sale2:{i:'bag',t:'雙 11 購物節',a:2500,k:'want',h:10,d:'購物車已經塞滿，全館滿千折百。'},
+accident:{i:'warn',k:'event',bz:1,t:()=>ACC[S.acc].t,a:()=>ACC[S.acc].a,d:()=>ACC[S.acc].d,R(){return accident()}},
+revenge:{i:'bag',k:'event',bz:1,t:'壓力爆表，報復性消費',a:6000,d:'連續兩個月快樂值太低，半夜忍不住狂刷購物網站。',R(){pay(6000,'want');joy(30);S.rev=1;S.low=0;return '快樂 +30，但錢包大失血'}},
+paydebt:{i:'card',k:'pick',t:'還卡債',a:()=>S.debt,rl:'全部還清',ll:'下次再說',w:()=>S.debt>0,d:'卡債每個月都在生利息，循環利率最高可到年利率 15%。',R(){const p=Math.min(S.debt,S.cash);S.cash-=p;S.debt-=p;return S.debt>0?'現金只夠還 '+fmt(p)+' 元':'卡債還清了！'},L(){return '卡債繼續生利息…'}},
+deposit:{i:'bank',k:'inv',t:'銀行定存',a:5000,rl:'存定存',ll:'不要',d:'一年期定存，年利率大約 1–2%。很穩，但長得很慢。',R(){return put(5000,'dep')?'定存 +5,000':'現金不夠，存不了'},L(){return '先不存定存'}},
+etf:{i:'up',k:'inv',t:'ETF 定期定額',a:3000,as:'3,000 / 月',rl:'開始扣款',ll:'不要',d:'一次買進一籃子股票，分散風險。長期報酬通常比定存高，但短期會漲跌。',R(){if(!put(3000,'etf'))return '現金不夠，買不了';S.etfIn+=3000;return '開始長期投資，每月 3,000'},L(){return '先不投資'}},
+scam:{i:'up',k:'inv',t:'朋友推薦的穩賺投資',a:10000,rl:'投資',ll:'拒絕',d:'「保證每個月賺 10%，穩賺不賠，名額只剩 3 個！」',R(){return put(10000,'scam')?'投了 10,000，等月底領獲利…':'現金不夠，投不了'},L(){return '拒絕了，先查證再說'}},
+xmas:{i:'gift',t:'聖誕交換禮物',a:500,k:'want',h:5,d:'公司聖誕派對，每人準備 500 元的禮物。'},
+crash:{i:'down',k:'pick',t:'股市大跌 10%',a:0,as:()=>fmt(S.etf*.9)+'（−10%）',rl:'繼續持有',ll:'賣掉停損',to:'R',tm:'來不及反應，',w:()=>S.etf>0,d:()=>'你的 ETF 從 '+fmt(S.etf)+' 跌到 '+fmt(S.etf*.9)+' 元。要賣掉，還是繼續放著？',R(){dropEtf();return '繼續持有。帳面暫時虧損，長期投資本來就會遇到下跌'},L(){const l=dropEtf();S.cash+=S.etf;S.etf=0;S.sold=1;return '賣掉了，'+fmt(l)+' 元的虧損變成真的'}},
+newyear:{i:'ticket',t:'跨年演唱會',a:3800,k:'want',h:18,d:'一年一次，和朋友一起倒數。'}};
+for(const k in K)K[k].id=k;
+
+function accident(){
+  const A=ACC[S.acc],msg=[];let c=A.a;
+  if(A.inj&&S.ins){c-=5000;msg.push('意外險理賠 5,000')}
+  const f=Math.min(S.fund,c);S.fund-=f;tally(f,'need');
+  if(f)msg.push('預備金付 '+fmt(f));
+  const r=c-f,d0=S.debt;
+  if(r)pay(r,'need');
+  S.accCard=S.debt-d0;
+  if(r-S.accCard>0)msg.push('現金付 '+fmt(r-S.accCard));
+  if(S.accCard)msg.push('刷卡 '+fmt(S.accCard));
+  S.accMsg='意外：'+A.t+' '+fmt(A.a)+' 元，'+msg.join('、')+'。';
+  return msg.join('，');
+}
+const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+function deck(m){
+  if(m==1)return ['rent',...shuf(['food','trans','tea','ktv','shoes','concert','game','sale','fund']),'dinner'];
+  const pre=['fixed'];
+  if(S.low>=2&&!S.rev)pre.push('revenge');
+  if(S.debt>0)pre.push('paydebt');
+  if(m==2)return [...pre,...shuf(['sub','phone','bill','tea','gift','trip','gym','fund'])];
+  if(m==3)return [...pre,'insure',...shuf(['tea','earbuds','bbq','sale2','fund']),'accident'];
+  return [...pre,...shuf(['deposit','etf','scam','xmas','fund','tea']),'crash','newyear'];
+}
+function startMonth(m){
+  S.m=m;S.mt={need:0,want:0,loss:0};S.pend=[];S.nw0=nw();extra=[];
+  const L=[];
+  if(S.n>0){joy(-20);L.push(['工作好累，快樂值','−20',1])}
+  S.cash+=SAL;S.inc+=SAL;L.push(['薪水入帳','+'+fmt(SAL),0]);
+  if(S.debt>0){const i=Math.max(1,Math.round(S.debt*.0125));S.debt+=i;S.mt.loss+=i;L.push(['卡債利息（加進卡債）','+'+fmt(i),1])}
+  if(S.sub){pay(290,'want');L.push(['串流訂閱自動扣款','−290',1])}
+  if(S.inst>0){pay(1500,'want');S.inst--;L.push(['手機分期自動扣款','−1,500',1])}
+  if(S.ins){pay(300,'need');L.push(['意外險自動扣款','−300',1])}
+  if(m==3)S.acc=Math.random()*3|0;
+  S.deck=deck(m);S.i=0;S.intro=L;S.phase='intro';render();
+}
+function endMonth(){
+  extra=[];const E=[];
+  for(const [t,a] of S.pend){pay(a,'need');const p=Math.round(a*.1);loss(p);E.push(t+'月底補繳 '+fmt(a)+' 元，加罰 '+fmt(p)+' 元。')}
+  S.pend=[];
+  if(S.m==3&&S.accMsg)E.push(S.accMsg);
+  if(S.m==4&&S.scam>0){S.scamLost=S.scam;S.mt.loss+=S.scam;S.scam=0;E.push('推薦「穩賺投資」的朋友失聯了，10,000 元拿不回來。')}
+  E.push(...extra);
+  if(S.happy<40)S.low++;else S.low=0;
+  S.n++;S.hist.push({m:S.m,v:nw()});
+  S.sum={m:S.m,need:S.mt.need,want:S.mt.want,loss:S.mt.loss,d:nw()-S.nw0,E};
+  S.phase='sum';render();
+}
+const cur=()=>K[S.deck[S.i]];
+function show(){
+  while(S.i<S.deck.length&&K[S.deck[S.i]].w&&!K[S.deck[S.i]].w())S.i++;
+  if(S.i>=S.deck.length){endMonth();return}
+  hud();
+  const c=cur(),[tag,col]=KIND[c.k],ev=c.k=='event';
+  const rl=c.rl||{need:'付錢',want:'買',save:'存起來'}[c.k]||'好';
+  const ll=c.ll||{need:'先不付',want:'不要',save:'不存'}[c.k]||'不要';
+  const amt=c.as?val(c.as):fmt(val(c.a));
+  $('slot').innerHTML=`<article class="card" id="card" style="--c:${col}">
+    <div class="ctop"><span>${tag}</span><span class="num">${S.i+1} / ${S.deck.length}</span></div>
+    <div class="timer"${ev?' style="visibility:hidden"':''}><i id="tm"></i></div>
+    <div class="cbody">
+      <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[c.i]}</svg></div>
+      <p class="ct">${val(c.t)}</p>
+      <p class="amt num">NT$ ${amt}</p>
+      <p class="cd">${val(c.d)}</p>
+      <div class="rule"></div>
+      <div class="hint">${ev?'<span class="l">點一下或滑動，接受現實</span>':`<span class="l">← ${ll}</span><span class="r">${rl} →</span>`}</div>
+    </div>${ev?'':`<span class="stamp L">${ll}</span><span class="stamp R">${rl}</span>`}
+  </article>`;
+  $('acts').classList.toggle('one',ev);
+  $('bR').textContent=ev?'知道了':rl;$('bL').textContent=ll;
+  busy=false;drag($('card'),ev);timer(c);
+  if(c.bz)buzz();
+}
+function timer(c){
+  cancelAnimationFrame(raf);
+  if(c.k=='event')return;
+  const bar=$('tm');t0=performance.now();
+  const loop=now=>{const left=CT-(now-t0);bar.style.width=Math.max(0,left/CT*100)+'%';if(left<=0)decide(c.to||'L',1);else raf=requestAnimationFrame(loop)};
+  raf=requestAnimationFrame(loop);
+}
+function act(c,s){
+  const f=s=='R'?c.R:c.L;if(f)return f();
+  const a=val(c.a);
+  if(c.k=='need'){if(s=='R'){pay(a,'need');return '付了 '+fmt(a)}S.pend.push([val(c.t),a]);joy(-10);return '沒付的錢月底要補繳，還加罰 10%（快樂 −10）'}
+  if(c.k=='want'){if(s=='R'){pay(a,'want');joy(c.h);return '−'+fmt(a)+'，快樂 +'+c.h}return '忍住了，省下 '+fmt(a)}
+  if(c.k=='save'){if(s=='R')return put(a,'fund')?'預備金 +'+fmt(a):'現金不夠，存不了';return '這次先不存'}
+  return '';
+}
+function decide(side,auto){
+  if(busy||S.phase!='play')return;
+  busy=true;cancelAnimationFrame(raf);
+  const c=cur();if(c.k=='event')side='R';
+  extra=[];
+  let m=act(c,side);
+  if(auto)m=(c.tm||'想太久，機會溜走了。')+m;
+  if(extra.length)m+='　'+extra.join('　');
+  toast(m);hud();
+  const el=$('card'),st=el.querySelector('.stamp.'+side);
+  if(st)st.style.opacity=1;
+  el.style.transition='transform .3s ease-in';
+  el.style.transform=`translateX(${side=='R'?'':'-'}130%) rotate(${side=='R'?14:-14}deg)`;
+  setTimeout(()=>{S.i++;show()},320);
+}
+function drag(el,ev){
+  let x0=null,dx=0;
+  const sL=el.querySelector('.stamp.L'),sR=el.querySelector('.stamp.R');
+  el.addEventListener('pointerdown',e=>{if(busy)return;x0=e.clientX;dx=0;el.setPointerCapture(e.pointerId);el.style.transition='none'});
+  el.addEventListener('pointermove',e=>{if(x0==null)return;dx=e.clientX-x0;el.style.transform=`translateX(${dx}px) rotate(${dx/18}deg)`;if(sL){const p=Math.min(1,Math.abs(dx)/90);sL.style.opacity=dx<0?p:0;sR.style.opacity=dx>0?p:0}});
+  const up=()=>{if(x0==null)return;x0=null;el.style.transition='';
+    if(ev&&Math.abs(dx)<8){decide('R');return}
+    if(Math.abs(dx)>90)decide(dx>0?'R':'L');
+    else{el.style.transform='';if(sL){sL.style.opacity=0;sR.style.opacity=0}}};
+  el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
+}
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2200)}
+function buzz(){try{navigator.vibrate&&navigator.vibrate([160,80,160])}catch(e){}const c=$('card');if(c)c.classList.add('shake')}
+function hud(){
+  $('hM').textContent=S.mode=='one'?'單月練習：第 '+S.m+' 個月':'第 '+S.m+' 個月 / 4';
+  const L=S.deck.length||1;
+  $('hD').textContent='第 '+Math.min(30,Math.max(1,Math.ceil((S.i+1)/L*30)))+' 天';
+  $('hP').style.width=(S.i/L*100)+'%';
+  $('vC').textContent=fmt(S.cash);$('vF').textContent=fmt(S.fund);
+  $('vI').textContent=fmt(S.dep+S.etf+S.scam);$('vD').textContent=fmt(S.debt);
+  $('dW').className=S.debt>0?'bad':'';
+  $('vJ').style.width=S.happy+'%';$('vJn').textContent=S.happy;
+}
+const sign=v=>(v<0?'−':'+')+fmt(Math.abs(v));
+function intro(){
+  const M=MON[S.m];
+  $('scrIn').innerHTML=`<h1>第 ${S.m} 個月<br>${M[0]}</h1><p class="lead">${M[1]}</p>
+  <div class="sheet"><h2>月初入帳</h2><div class="rows">${S.intro.map(r=>`<div><span>${r[0]}</span><b class="num ${r[2]?'neg':'pos'}">${r[1]}</b></div>`).join('')}
+  <div><span>可以用的現金</span><b class="num">NT$ ${fmt(S.cash)}</b></div></div></div>
+  <button class="big" id="go">開始這個月</button>`;
+  $('go').onclick=()=>{S.phase='play';render()};
+}
+function sum(){
+  const s=S.sum,last=S.mode=='one'||s.m==4,rate=Math.round(s.d/SAL*100);
+  $('scrIn').innerHTML=`<h1>第 ${s.m} 個月結算</h1>
+  <p class="lead">本月儲蓄率 <b class="num">${rate}%</b>（目標 20%），快樂值 <b class="num">${S.happy}</b>。</p>
+  <div class="sheet"><div class="rows">
+    <div><span>薪水</span><b class="num pos">+${fmt(SAL)}</b></div>
+    <div><span>需要</span><b class="num neg">−${fmt(s.need)}</b></div>
+    <div><span>想要</span><b class="num neg">−${fmt(s.want)}</b></div>
+    ${s.loss?`<div><span>罰款、利息、虧損</span><b class="num neg">−${fmt(s.loss)}</b></div>`:''}
+    <div><span>本月存下</span><b class="num ${s.d<0?'neg':'pos'}">${sign(s.d)}</b></div>
+  </div>${s.E.map(e=>`<p class="ev">${e}</p>`).join('')}
+  <div class="tip"><b>理財小知識</b><br>${MON[s.m][2]}</div></div>
+  <button class="big" id="go">${last?'看最後結算':'進入第 '+(s.m+1)+' 個月'}</button>`;
+  $('go').onclick=()=>{if(last){S.phase='final';render()}else startMonth(s.m+1)};
+}
+function fin(){
+  const I=S.inc,N=nw(),need=S.t.need,want=S.t.want,sv=Math.max(0,N),ls=Math.max(0,I-need-want-N),r=N/I;
+  let ti,de;
+  if(S.scamLost){ti='被詐騙的投資人';de='「保證獲利、穩賺不賠、名額有限」是詐騙最常見的話術。遇到可疑的投資機會，先撥 165 反詐騙專線查證。'}
+  else if(S.debt>0){ti='卡奴預備軍';de='卡債每個月都在生利息，循環利率最高可到年利率 15%。先把卡債還清，再安排想要的花費。'}
+  else if(r>=.2&&(S.happy<30||S.rev)){ti='苦行僧';de='錢存得很多，可是日子過得太苦，最後很容易報復性消費。理財要的是平衡，不是一直忍。'}
+  else if(r>=.2&&S.happy>=40){ti='理財達人';de='存得下錢，也過得開心，還撐過了意外。這就是 50/30/20 的精神。'}
+  else if(r<.1){ti='月光族';de='薪水來得快、去得也快。試試「先存再花」：發薪日先把 20% 轉進另一個帳戶，剩下的才拿來花。'}
+  else{ti='小資存錢族';de='已經有存錢的習慣了。再少買一兩樣「想要」，就能存到薪水的 20%。'}
+  const B=[];
+  if(S.debt>0)B.push(['還有卡債 '+fmt(S.debt),0]);
+  if(S.scamLost)B.push(['被詐騙 '+fmt(S.scamLost),0]);
+  if(S.rev)B.push(['報復性消費',0]);
+  if(S.accMsg&&S.accCard)B.push(['意外只能刷卡',0]);
+  if(S.accMsg&&!S.accCard)B.push(['撐過意外',1]);
+  if(S.sold)B.push(['賣在低點',0]);
+  if(r>=.2)B.push(['儲蓄率 '+Math.round(r*100)+'%',1]);
+  const tot=need+want+sv+ls||1,pct=x=>Math.round(x/I*100)+'%',seg=(x,c)=>`<i style="width:${(x/tot*100).toFixed(1)}%;background:${c}"></i>`;
+  const mx=Math.max(1,...S.hist.map(h=>Math.abs(h.v)));
+  const fv=3000*((1.005**120-1)/.005);
+  $('scrIn').innerHTML=`<p class="lead">${S.mode=='one'?'練習結束':'四個月過去了'}，你的稱號是</p><h1>${ti}</h1>
+  <div class="sheet"><p style="margin:0">${de}</p>${B.length?`<div class="badges">${B.map(b=>`<span class="${b[1]?'g':''}">${b[0]}</span>`).join('')}</div>`:''}</div>
+  <div class="sheet"><h2>薪水都去哪了？</h2>
+    <div class="sl">你的分配</div><div class="sbar">${seg(need,'var(--need)')}${seg(want,'var(--want)')}${seg(sv,'var(--save)')}${seg(ls,'var(--loss)')}</div>
+    <div class="sl">50/30/20 建議</div><div class="sbar"><i style="width:50%;background:var(--need)"></i><i style="width:30%;background:var(--want)"></i><i style="width:20%;background:var(--save)"></i></div>
+    <div class="legend"><span style="--c:var(--need)"><em>需要</em><b class="num">${pct(need)}</b></span><span style="--c:var(--want)"><em>想要</em><b class="num">${pct(want)}</b></span><span style="--c:var(--save)"><em>存下</em><b class="num">${pct(sv)}</b></span><span style="--c:var(--loss)"><em>損失</em><b class="num">${pct(ls)}</b></span></div>
+    <p style="margin:12px 0 0;font-size:14px">損失包含罰款、卡債利息、投資虧損和被騙的錢。</p></div>
+  <div class="sheet"><h2>每個月底的淨資產</h2>${S.hist.map(h=>`<div class="mrow"><span>第 ${h.m} 月</span><div class="b${h.v<0?' n':''}" style="width:${Math.abs(h.v)/mx*100}%"></div><b class="num">${sign(h.v)}</b></div>`).join('')}
+    <div class="rows" style="margin-top:10px"><div><span>現金</span><b class="num">${fmt(S.cash)}</b></div><div><span>緊急預備金</span><b class="num">${fmt(S.fund)}</b></div><div><span>定存</span><b class="num">${fmt(S.dep)}</b></div><div><span>ETF</span><b class="num">${fmt(S.etf)}</b></div><div><span>卡債</span><b class="num ${S.debt?'neg':''}">${S.debt?'−'+fmt(S.debt):'0'}</b></div><div><span>淨資產</span><b class="num">NT$ ${sign(N)}</b></div></div></div>
+  ${S.etfIn?`<div class="sheet"><h2>如果 ETF 一直扣下去</h2><p style="margin:0">每月 3,000 元、連續 10 年，本金是 36 萬。假設年化報酬 6%，10 年後大約會有 <b class="num">${Math.round(fv/1e4)} 萬</b>元。報酬率只是假設，實際會有漲有跌。${S.sold?'你在下跌時賣掉了，長期投資最怕在低點出場，錯過之後的回升。':''}</p></div>`:''}
+  <div class="sheet"><h2>這一局學到的事</h2><ol class="learn">
+    <li>先付需要，想要量力而為，50/30/20 是好用的起點。</li>
+    <li>訂閱、分期、循環利息，會悄悄吃掉未來的薪水。</li>
+    <li>緊急預備金和保險，是意外來時的安全氣囊。</li>
+    <li>投資一定有風險，「保證獲利」就是詐騙警訊，可撥 165 查證。</li></ol></div>
+  <button class="big" id="again">再玩一次完整挑戰</button><button class="big ghost" id="menu">回主選單</button>`;
+  $('again').onclick=()=>{S=fresh('full');startMonth(1)};
+  $('menu').onclick=()=>{S=fresh('full');render()};
+}
+function render(){
+  cancelAnimationFrame(raf);
+  $('start').classList.toggle('on',S.phase=='menu');
+  const sc=$('scr'),on=['intro','sum','final'].includes(S.phase);
+  sc.classList.toggle('on',on);
+  if(S.phase=='intro')intro();else if(S.phase=='sum')sum();else if(S.phase=='final')fin();
+  if(on){sc.scrollTop=0;const b=sc.querySelector('.big');if(b)b.focus({preventScroll:true})}
+  if(S.phase=='play'){busy=false;show()}
+}
+$('bL').onclick=()=>decide('L');
+$('bR').onclick=()=>decide('R');
+addEventListener('keydown',e=>{if(S.phase!='play')return;if(e.key=='ArrowLeft')decide('L');else if(e.key=='ArrowRight')decide('R')});
+document.addEventListener('visibilitychange',()=>{if(S.phase!='play'||busy)return;if(document.hidden)cancelAnimationFrame(raf);else timer(cur())});
+$('goFull').onclick=()=>{S=fresh('full');startMonth(1)};
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{S=fresh('one');startMonth(+b.dataset.m)});
+S=fresh('full');
+window.claude?.hot?.snapshot?.(()=>S);
+const boot=d=>{S=d&&d.phase&&d.deck?d:fresh('full');render()};
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
