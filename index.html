@@ -131,6 +131,9 @@ h1{font-size:clamp(34px,9vw,46px);font-weight:900;line-height:1.08;letter-spacin
 .badges .g{background:#dcf3e7;color:#0f6b45}
 .learn{margin:0;padding-left:1.2em}
 .learn li{margin:6px 0}
+.field{display:block;width:100%;padding:13px 14px;border:2px solid #d7d1c4;border-radius:12px;font:inherit;font-size:17px;color:#1c1c24;background:#fff;margin:8px 0 4px}
+.rankrow{display:grid;grid-template-columns:2.4em minmax(0,1fr) auto;gap:10px;align-items:center;padding:11px 0;border-bottom:1px solid #e5dfd2;color:#1c1c24}
+.rankrow:first-child{font-weight:900}.ranknum{color:#2457d6;font-weight:900}
 </style>
 <section class="scr on" id="start">
   <div class="inner">
@@ -158,7 +161,9 @@ h1{font-size:clamp(34px,9vw,46px);font-weight:900;line-height:1.08;letter-spacin
         <li>一分鐘一個月，四個月後看你拿到什麼稱號。</li>
       </ul>
     </div>
+    <div class="sheet"><h2>玩家暱稱</h2><input class="field" id="playerName" maxlength="20" placeholder="輸入暱稱（最多 20 字）" autocomplete="nickname"><p style="font-size:13px;margin:4px 0 0">完成四個月挑戰後，可將淨資產成績加入排行榜。</p></div>
     <button class="big" id="goFull">開始完整挑戰（約 5 分鐘）</button>
+    <button class="big ghost" id="openBoard">查看排行榜</button>
     <p style="margin:18px 0 0;font-weight:700">只想練一個月？</p>
     <div class="months">
       <button data-m="1"><b>第 1 月</b><br>新手上路</button>
@@ -177,6 +182,9 @@ const $=id=>document.getElementById(id);
 const fmt=n=>Math.round(n).toLocaleString('en-US');
 const val=x=>typeof x=='function'?x():x;
 const SAL=32000,CT=6000;
+// 將 Google Apps Script 部署成網頁應用程式後，把網址貼在下方。
+const SCORE_API = '';
+let playerName = localStorage.getItem('paydayPlayerName') || '';
 const IC={
 house:'<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
 bowl:'<path d="M3 11h18a9 9 0 0 1-18 0z"/><path d="M8 7c0-2 2-2 2-4M13 7c0-2 2-2 2-4"/>',
@@ -402,6 +410,32 @@ function sum(){
   <button class="big" id="go">${last?'看最後結算':'進入第 '+(s.m+1)+' 個月'}</button>`;
   $('go').onclick=()=>{if(last){S.phase='final';render()}else startMonth(s.m+1)};
 }
+async function loadBoard(){
+  if(!SCORE_API){alert('排行榜後台尚未連線。請先設定 Google Apps Script 網頁應用程式網址。');return}
+  $('scrIn').innerHTML='<h1>排行榜</h1><p class="lead">完整四個月挑戰｜依最終淨資產排序</p><div class="sheet" id="boardRows">載入中…</div><button class="big" id="boardBack">返回</button>';
+  $('scr').classList.add('on');$('start').classList.remove('on');
+  $('boardBack').onclick=()=>{S.phase='menu';render()};
+  try{
+    const r=await fetch(SCORE_API+'?action=leaderboard');
+    const data=await r.json();
+    const rows=Array.isArray(data)?data:(data.rows||[]);
+    $('boardRows').innerHTML=rows.length?rows.slice(0,50).map((x,i)=>'<div class="rankrow"><span class="ranknum">#'+(i+1)+'</span><b>'+escapeHtml(x.nickname||'匿名玩家')+'</b><strong class="num">NT$ '+fmt(Number(x.score)||0)+'</strong></div>').join(''):'目前還沒有成績。';
+  }catch(e){$('boardRows').textContent='排行榜載入失敗，請稍後再試。'}
+}
+function escapeHtml(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function submitScore(){
+  const b=$('submitScore'),status=$('scoreStatus');
+  if(!SCORE_API){status.textContent='排行榜後台尚未連線，請先完成 Google 試算表設定。';return}
+  b.disabled=true;status.textContent='正在提交成績…';
+  try{
+    const payload={nickname:playerName||'匿名玩家',score:Math.round(nw()),mode:'full',months:4};
+    const r=await fetch(SCORE_API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload)});
+    const d=await r.json();
+    if(!r.ok||d.ok===false)throw new Error(d.error||'提交失敗');
+    status.textContent='成績已加入排行榜！目前淨資產：NT$ '+fmt(payload.score);
+    b.textContent='已提交成績';
+  }catch(e){status.textContent='提交失敗：'+e.message;b.disabled=false}
+}
 function fin(){
   const I=S.inc,N=nw(),need=S.t.need,want=S.t.want,sv=Math.max(0,N),ls=Math.max(0,I-need-want-N),r=N/I;
   let ti,de;
@@ -437,7 +471,10 @@ function fin(){
     <li>訂閱、分期、循環利息，會悄悄吃掉未來的薪水。</li>
     <li>緊急預備金和保險，是意外來時的安全氣囊。</li>
     <li>投資一定有風險，「保證獲利」就是詐騙警訊，可撥 165 查證。</li></ol></div>
-  <button class="big" id="again">再玩一次完整挑戰</button><button class="big ghost" id="menu">回主選單</button>`;
+  ${S.mode=='full'?'<button class="big" id="submitScore">提交排行榜成績</button><p id="scoreStatus" class="mini" role="status"></p>':'<p class="mini">單月練習不列入排行榜。</p>'}
+  <button class="big ghost" id="showBoard">查看排行榜</button><button class="big" id="again">再玩一次完整挑戰</button><button class="big ghost" id="menu">回主選單</button>`;
+  if($('submitScore'))$('submitScore').onclick=submitScore;
+  $('showBoard').onclick=loadBoard;
   $('again').onclick=()=>{S=fresh('full');startMonth(1)};
   $('menu').onclick=()=>{S=fresh('full');render()};
 }
@@ -454,7 +491,10 @@ $('bL').onclick=()=>decide('L');
 $('bR').onclick=()=>decide('R');
 addEventListener('keydown',e=>{if(S.phase!='play')return;if(e.key=='ArrowLeft')decide('L');else if(e.key=='ArrowRight')decide('R')});
 document.addEventListener('visibilitychange',()=>{if(S.phase!='play'||busy)return;if(document.hidden)cancelAnimationFrame(raf);else timer(cur())});
-$('goFull').onclick=()=>{S=fresh('full');startMonth(1)};
+$('playerName').value=playerName;
+$('playerName').addEventListener('input',e=>{playerName=e.target.value.trim().slice(0,20);localStorage.setItem('paydayPlayerName',playerName)});
+$('openBoard').onclick=loadBoard;
+$('goFull').onclick=()=>{playerName=$('playerName').value.trim().slice(0,20);if(!playerName){alert('請先輸入玩家暱稱');$('playerName').focus();return}localStorage.setItem('paydayPlayerName',playerName);S=fresh('full');startMonth(1)};
 document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{S=fresh('one');startMonth(+b.dataset.m)});
 S=fresh('full');
 window.claude?.hot?.snapshot?.(()=>S);
