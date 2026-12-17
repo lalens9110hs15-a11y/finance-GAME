@@ -23,6 +23,18 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Validate JavaScript syntax
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const html = fs.readFileSync('index.html', 'utf8');
+          const scripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)];
+          if (!scripts.length) throw new Error('No inline JavaScript found in index.html');
+          scripts.forEach((match, index) => new Function(match[1]));
+          const backend = fs.readFileSync('google-apps-script/Code.gs', 'utf8');
+          new Function(backend);
+          console.log('index.html and Code.gs JavaScript syntax checks passed.');
+          NODE
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload site
