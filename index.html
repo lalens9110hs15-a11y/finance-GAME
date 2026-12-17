@@ -477,7 +477,7 @@ function sum(){
 }
 async function loadBoard(){
   if(!SCORE_API){alert('排行榜後台尚未連線。請先設定 Google Apps Script 網頁應用程式網址。');return}
-  $('scrIn').innerHTML='<h1>排行榜</h1><p class="lead">完整四個月挑戰｜依最終淨資產排序</p><div class="sheet" id="boardRows">載入中…</div><button class="big" id="boardBack">返回</button>';
+  $('scrIn').innerHTML='<h1>排行榜</h1><p class="lead">完整四個月挑戰｜依理財健康指數排序</p><div class="sheet" id="boardRows">載入中…</div><button class="big" id="boardBack">返回</button>';
   $('scr').classList.add('on');$('start').classList.remove('on');
   $('boardBack').onclick=()=>{S.phase='menu';render()};
   try{
