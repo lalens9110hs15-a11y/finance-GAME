@@ -134,6 +134,20 @@ h1{font-size:clamp(34px,9vw,46px);font-weight:900;line-height:1.08;letter-spacin
 .field{display:block;width:100%;padding:13px 14px;border:2px solid #d7d1c4;border-radius:12px;font:inherit;font-size:17px;color:#1c1c24;background:#fff;margin:8px 0 4px}
 .rankrow{display:grid;grid-template-columns:2.4em minmax(0,1fr) auto;gap:10px;align-items:center;padding:11px 0;border-bottom:1px solid #e5dfd2;color:#1c1c24}
 .rankrow:first-child{font-weight:900}.ranknum{color:#2457d6;font-weight:900}
+.coach-note{margin-top:10px;padding:9px 11px;border-left:3px solid #b45309;background:#fff5df;color:#554321;font-size:13px;line-height:1.45}
+.coach-box{background:#fff5df;color:#332b1f;padding:13px 15px;margin-top:14px;border-left:3px solid #b45309}
+.coach-box p{margin:6px 0}
+.health-total{font-size:32px;font-weight:900;color:#2457d6;line-height:1.2;margin:4px 0 12px}
+.health-line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:7px 0;border-bottom:1px solid #e5dfd2}
+.health-line:last-child{border:0}
+.risk-overlay{position:fixed;inset:0;z-index:30;background:rgba(15,20,32,.68);display:grid;place-items:center;padding:20px}
+.risk-panel{width:min(100%,420px);background:#fffdf6;color:#1c1c24;padding:22px 20px;border-top:5px solid #b45309;box-shadow:0 18px 50px rgba(0,0,0,.28)}
+.risk-panel h2{font-size:22px;line-height:1.25;margin:0 0 10px}
+.risk-panel p{font-size:15px;line-height:1.55;margin:0 0 18px}
+.risk-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.risk-actions button{min-height:48px;padding:8px;border:1px solid #bbb29f;background:#f1eee6;color:#222;font-weight:700}
+.risk-actions button.primary{background:#2457d6;color:#fff;border-color:#2457d6}
+
 </style>
 <section class="scr on" id="start">
   <div class="inner">
@@ -181,7 +195,7 @@ h1{font-size:clamp(34px,9vw,46px);font-weight:900;line-height:1.08;letter-spacin
 const $=id=>document.getElementById(id);
 const fmt=n=>Math.round(n).toLocaleString('en-US');
 const val=x=>typeof x=='function'?x():x;
-const SAL=32000,CT=6000;
+const SAL=32000,CT=6000,CASH_BUFFER=6000,MONTHLY_NEEDS_REF=15800;
 // 將 Google Apps Script 部署成網頁應用程式後，把網址貼在下方。
 const SCORE_API = 'https://script.google.com/macros/s/AKfycbzCpxQFKvCXy-6fTLBUKIji6C6MKZ762E_B81iBG__Nflqj833Uk8I6DNWWcDs-SOWOIw/exec';
 let playerName = localStorage.getItem('paydayPlayerName') || '';
@@ -216,7 +230,7 @@ const MON=[null,
 ['錢滾錢','有閒錢可以投資，但要分清楚投資和詐騙。','風險和報酬是一體兩面。「保證獲利、穩賺不賠」幾乎都是詐騙，遇到可疑的投資，可以撥 165 反詐騙專線查證。']];
 const ACC=[{t:'騎車擦撞受傷',a:6000,d:'要看醫生、換藥，醫藥費 6,000 元。',inj:1},{t:'機車大修',a:4000,d:'早上機車發不動，修理費 4,000 元。'},{t:'手機摔壞',a:3500,d:'螢幕整片碎掉，換螢幕要 3,500 元。'}];
 let S,extra=[],raf=0,t0=0,busy=false,tt=0;
-const fresh=mode=>({phase:'menu',mode,m:0,n:0,cash:0,fund:0,dep:0,etf:0,etfIn:0,scam:0,scamLost:0,debt:0,happy:50,sub:0,inst:0,ins:0,low:0,rev:0,sold:0,acc:0,accCard:0,accMsg:'',inc:0,t:{need:0,want:0},mt:{need:0,want:0,loss:0},pend:[],deck:[],i:0,hist:[],intro:[],sum:null,nw0:0});
+const fresh=mode=>({riskProceed:0,phase:'menu',mode,m:0,n:0,cash:0,fund:0,dep:0,etf:0,etfIn:0,scam:0,scamLost:0,debt:0,happy:50,sub:0,inst:0,ins:0,low:0,rev:0,sold:0,acc:0,accCard:0,accMsg:'',inc:0,t:{need:0,want:0},mt:{need:0,want:0,loss:0},pend:[],deck:[],i:0,hist:[],intro:[],sum:null,nw0:0});
 const joy=d=>{S.happy=Math.max(0,Math.min(100,S.happy+d))};
 const tally=(a,c)=>{S.t[c]+=a;S.mt[c]+=a};
 const cash=d=>{S.cash+=d;if(S.cash<0){extra.push('現金不夠，刷卡 '+fmt(-S.cash)+' 元');S.debt+=-S.cash;S.cash=0}};
@@ -304,8 +318,19 @@ function endMonth(){
   E.push(...extra);
   if(S.happy<40)S.low++;else S.low=0;
   S.n++;S.hist.push({m:S.m,v:nw()});
-  S.sum={m:S.m,need:S.mt.need,want:S.mt.want,loss:S.mt.loss,d:nw()-S.nw0,E};
+  S.sum={m:S.m,need:S.mt.need,want:S.mt.want,loss:S.mt.loss,d:nw()-S.nw0,E,coach:monthlyCoach()};
   S.phase='sum';render();
+}
+function monthlyCoach(){
+  const notes=[];
+  if(S.debt>0)notes.push('目前仍有卡債 '+fmt(S.debt)+' 元。下個月可優先評估還款，避免利息持續累積。');
+  if(S.cash<CASH_BUFFER)notes.push('目前可動用現金低於遊戲設定的安全緩衝 6,000 元。下一次消費或投資前，先確認是否保留生活現金。');
+  if(S.mt.want>SAL*.30)notes.push('本月想要支出超過月薪的 30% 參考線。可以回顧哪些消費是必要的，哪些可以延後。');
+  if(S.fund<MONTHLY_NEEDS_REF)notes.push('緊急預備金尚未達到一個月必要支出參考值 15,800 元。可逐步建立緩衝，而不是一次存滿。');
+  if(S.happy<40)notes.push('本月快樂值偏低。理財不等於完全不消費，也要留意生活品質，避免過度壓抑後出現報復性消費。');
+  if(S.m===4&&S.scamLost>0)notes.push('本局因「保證獲利、名額有限」的投資邀約損失資金。遇到類似訊息，先查證再決定。');
+  if(!notes.length)notes.push('本月財務狀況相對穩定。下個月仍可持續檢查現金緩衝、儲蓄與生活支出是否平衡。');
+  return notes.slice(0,3);
 }
 const cur=()=>K[S.deck[S.i]];
 function show(){
@@ -316,6 +341,7 @@ function show(){
   const rl=c.rl||{need:'付錢',want:'買',save:'存起來'}[c.k]||'好';
   const ll=c.ll||{need:'先不付',want:'不要',save:'不存'}[c.k]||'不要';
   const amt=c.as?val(c.as):fmt(val(c.a));
+  const coachHint=c.id==='scam'?'財務教練提醒：保證高報酬與限時名額都是需要查證的警訊。':c.id==='etf'?'投資前先確認：是否保留生活現金？資金是否過度集中？':c.k==='want'?'消費前先確認：購買後是否仍保有必要的生活現金？':'';
   $('slot').innerHTML=`<article class="card" id="card" style="--c:${col}">
     <div class="ctop"><span>${tag}</span><span class="num">${S.i+1} / ${S.deck.length}</span></div>
     <div class="timer"${ev?' style="visibility:hidden"':''}><i id="tm"></i></div>
@@ -324,6 +350,7 @@ function show(){
       <p class="ct">${val(c.t)}</p>
       <p class="amt num">NT$ ${amt}</p>
       <p class="cd">${val(c.d)}</p>
+      ${coachHint?'<div class="coach-note">'+coachHint+'</div>':''}
       <div class="rule"></div>
       <div class="hint">${ev?'<span class="l">點一下或滑動，接受現實</span>':`<span class="l">← ${ll}</span><span class="r">${rl} →</span>`}</div>
     </div>${ev?'':`<span class="stamp L">${ll}</span><span class="stamp R">${rl}</span>`}
@@ -336,8 +363,8 @@ function show(){
 function timer(c){
   cancelAnimationFrame(raf);
   if(c.k=='event')return;
-  const bar=$('tm');t0=performance.now();
-  const loop=now=>{const left=CT-(now-t0);bar.style.width=Math.max(0,left/CT*100)+'%';if(left<=0)decide(c.to||'L',1);else raf=requestAnimationFrame(loop)};
+  const bar=$('tm'),duration=c.k==='inv'?10000:CT;t0=performance.now();
+  const loop=now=>{const left=duration-(now-t0);bar.style.width=Math.max(0,left/duration*100)+'%';if(left<=0)decide(c.to||'L',1);else raf=requestAnimationFrame(loop)};
   raf=requestAnimationFrame(loop);
 }
 function act(c,s){
@@ -348,10 +375,47 @@ function act(c,s){
   if(c.k=='save'){if(s=='R')return put(a,'fund')?'預備金 +'+fmt(a):'現金不夠，存不了';return '這次先不存'}
   return '';
 }
+function riskMessage(c,side){
+  if(side!=='R')return null;
+  if(c.id==='scam')return {
+    title:'高風險投資警示',
+    body:'這項邀約使用「保證每月獲利 10%」、「穩賺不賠」及「名額有限」等說法。保證高報酬與催促立即決定都是常見警訊。建議先拒絕或查證；若仍要投入，請確認自己能承擔資金損失。'
+  };
+  const amount=Number(val(c.a))||0,after=S.cash-amount;
+  if(c.k==='want'&&after<CASH_BUFFER)return {
+    title:'消費前的現金緩衝提醒',
+    body:'完成這筆消費後，手上現金可能低於遊戲設定的 6,000 元安全緩衝。遇到臨時支出時，可能需要借款或增加卡債。你可以重新考慮，或在理解風險後繼續。'
+  };
+  if(c.k==='inv'&&c.id!=='deposit'&&(after<CASH_BUFFER||amount>S.cash*.30))return {
+    title:'投資前的風險檢查',
+    body:'這筆投資可能使可用現金低於 6,000 元，或單次投入超過目前現金的 30%。投資前應先保留必要生活資金，避免資金過度集中。這是遊戲內的提醒門檻，不是通用投資比例。'
+  };
+  return null;
+}
+function showRiskPrompt(info,side,auto){
+  cancelAnimationFrame(raf);
+  const overlay=document.createElement('div');
+  overlay.className='risk-overlay';
+  overlay.innerHTML='<section class="risk-panel" role="dialog" aria-modal="true"><h2></h2><p></p><div class="risk-actions"><button type="button" data-back>返回重新評估</button><button type="button" class="primary" data-continue>理解風險，仍要執行</button></div></section>';
+  overlay.querySelector('h2').textContent=info.title;
+  overlay.querySelector('p').textContent=info.body;
+  document.body.appendChild(overlay);
+  overlay.querySelector('[data-back]').onclick=()=>{overlay.remove();timer(cur())};
+  overlay.querySelector('[data-continue]').onclick=()=>{overlay.remove();S.riskProceed++;completeDecision(side,auto)};
+}
 function decide(side,auto){
   if(busy||S.phase!='play')return;
-  busy=true;cancelAnimationFrame(raf);
   const c=cur();if(c.k=='event')side='R';
+  if(!auto){
+    const warning=riskMessage(c,side);
+    if(warning){showRiskPrompt(warning,side,auto);return}
+  }
+  completeDecision(side,auto);
+}
+function completeDecision(side,auto){
+  if(busy||S.phase!='play')return;
+  busy=true;cancelAnimationFrame(raf);
+  const c=cur();
   extra=[];
   let m=act(c,side);
   if(auto)m=(c.tm||'想太久，機會溜走了。')+m;
@@ -399,6 +463,7 @@ function sum(){
   const s=S.sum,last=S.mode=='one'||s.m==4,rate=Math.round(s.d/SAL*100);
   $('scrIn').innerHTML=`<h1>第 ${s.m} 個月結算</h1>
   <p class="lead">本月儲蓄率 <b class="num">${rate}%</b>（目標 20%），快樂值 <b class="num">${S.happy}</b>。</p>
+  <div class="coach-box"><b>本月財務教練回饋</b>${(s.coach||[]).map(x=>'<p>・'+x+'</p>').join('')}</div>
   <div class="sheet"><div class="rows">
     <div><span>薪水</span><b class="num pos">+${fmt(SAL)}</b></div>
     <div><span>需要</span><b class="num neg">−${fmt(s.need)}</b></div>
@@ -419,7 +484,7 @@ async function loadBoard(){
     const r=await fetch(SCORE_API+'?action=leaderboard');
     const data=await r.json();
     const rows=Array.isArray(data)?data:(data.rows||[]);
-    $('boardRows').innerHTML=rows.length?rows.slice(0,50).map((x,i)=>'<div class="rankrow"><span class="ranknum">#'+(i+1)+'</span><b>'+escapeHtml(x.nickname||'匿名玩家')+'</b><strong class="num">NT$ '+fmt(Number(x.score)||0)+'</strong></div>').join(''):'目前還沒有成績。';
+    $('boardRows').innerHTML=rows.length?'<p class="mini">依理財健康指數排序；淨資產另列參考。</p>'+rows.slice(0,50).map((x,i)=>'<div class="rankrow"><span class="ranknum">#'+(i+1)+'</span><b>'+escapeHtml(x.nickname||'匿名玩家')+'<br><small>淨資產 NT$ '+fmt(Number(x.netWorth)||0)+'</small></b><strong class="num">'+fmt(Number(x.score)||0)+' / 100</strong></div>').join(''):'目前還沒有成績。';
   }catch(e){$('boardRows').textContent='排行榜載入失敗，請稍後再試。'}
 }
 function escapeHtml(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -428,16 +493,29 @@ async function submitScore(){
   if(!SCORE_API){status.textContent='排行榜後台尚未連線，請先完成 Google 試算表設定。';return}
   b.disabled=true;status.textContent='正在提交成績…';
   try{
-    const payload={nickname:playerName||'匿名玩家',score:Math.round(nw()),mode:'full',months:4};
+    const health=calculateHealthIndex();
+    const payload={nickname:playerName||'匿名玩家',score:health.total,netWorth:Math.round(nw()),mode:'full',months:4};
     const r=await fetch(SCORE_API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload)});
     const d=await r.json();
     if(!r.ok||d.ok===false)throw new Error(d.error||'提交失敗');
-    status.textContent='成績已加入排行榜！目前淨資產：NT$ '+fmt(payload.score);
+    status.textContent='理財健康指數已加入排行榜：'+health.total+' / 100；最終淨資產 NT$ '+fmt(payload.netWorth);
     b.textContent='已提交成績';
   }catch(e){status.textContent='提交失敗：'+e.message;b.disabled=false}
 }
+function clamp(x,min,max){return Math.max(min,Math.min(max,x))}
+function calculateHealthIndex(){
+  const income=Math.max(S.inc,1),needRatio=S.t.need/income,wantRatio=S.t.want/income;
+  const budgetNeed=clamp(1-Math.max(0,needRatio-.50)/.20,0,1)*10;
+  const budgetWant=clamp(1-Math.max(0,wantRatio-.30)/.20,0,1)*15;
+  const budget=Math.round(budgetNeed+budgetWant);
+  const reserve=Math.round(clamp(S.fund/MONTHLY_NEEDS_REF,0,1)*20);
+  const debt=Math.round(clamp(1-S.debt/income,0,1)*20);
+  const risk=Math.round(clamp(20-S.riskProceed*3-(S.scamLost>0?10:0)-(S.sold?2:0),0,20));
+  const balance=Math.round(clamp((S.happy-20)/45,0,1)*15);
+  return {total:budget+reserve+debt+risk+balance,budget,reserve,debt,risk,balance};
+}
 function fin(){
-  const I=S.inc,N=nw(),need=S.t.need,want=S.t.want,sv=Math.max(0,N),ls=Math.max(0,I-need-want-N),r=N/I;
+  const I=S.inc,N=nw(),need=S.t.need,want=S.t.want,sv=Math.max(0,N),ls=Math.max(0,I-need-want-N),r=N/I,health=calculateHealthIndex();
   let ti,de;
   if(S.scamLost){ti='被詐騙的投資人';de='「保證獲利、穩賺不賠、名額有限」是詐騙最常見的話術。遇到可疑的投資機會，先撥 165 反詐騙專線查證。'}
   else if(S.debt>0){ti='卡奴預備軍';de='卡債每個月都在生利息，循環利率最高可到年利率 15%。先把卡債還清，再安排想要的花費。'}
@@ -458,6 +536,16 @@ function fin(){
   const fv=3000*((1.005**120-1)/.005);
   $('scrIn').innerHTML=`<p class="lead">${S.mode=='one'?'練習結束':'四個月過去了'}，你的稱號是</p><h1>${ti}</h1>
   <div class="sheet"><p style="margin:0">${de}</p>${B.length?`<div class="badges">${B.map(b=>`<span class="${b[1]?'g':''}">${b[0]}</span>`).join('')}</div>`:''}</div>
+  <div class="sheet"><h2>理財健康指數</h2>
+    <div class="health-total">${health.total} <span style="font-size:16px;color:#666">/ 100</span></div>
+    <p style="font-size:13px;margin:0 0 8px">不只看最終淨資產，也評估預算、預備金、債務、風險與生活平衡。</p>
+    <div class="health-line"><span>預算與支出管理</span><b>${health.budget} / 25</b></div>
+    <div class="health-line"><span>緊急預備金</span><b>${health.reserve} / 20</b></div>
+    <div class="health-line"><span>債務管理</span><b>${health.debt} / 20</b></div>
+    <div class="health-line"><span>投資風險管理</span><b>${health.risk} / 20</b></div>
+    <div class="health-line"><span>生活平衡</span><b>${health.balance} / 15</b></div>
+    <p style="font-size:12px;color:#666;margin:10px 0 0">此指數為本遊戲的教學評分規則，尚待試玩與專家檢視，不代表正式金融評量量表。</p>
+  </div>
   <div class="sheet"><h2>薪水都去哪了？</h2>
     <div class="sl">你的分配</div><div class="sbar">${seg(need,'var(--need)')}${seg(want,'var(--want)')}${seg(sv,'var(--save)')}${seg(ls,'var(--loss)')}</div>
     <div class="sl">50/30/20 建議</div><div class="sbar"><i style="width:50%;background:var(--need)"></i><i style="width:30%;background:var(--want)"></i><i style="width:20%;background:var(--save)"></i></div>
@@ -471,7 +559,7 @@ function fin(){
     <li>訂閱、分期、循環利息，會悄悄吃掉未來的薪水。</li>
     <li>緊急預備金和保險，是意外來時的安全氣囊。</li>
     <li>投資一定有風險，「保證獲利」就是詐騙警訊，可撥 165 查證。</li></ol></div>
-  ${S.mode=='full'?'<button class="big" id="submitScore">提交排行榜成績</button><p id="scoreStatus" class="mini" role="status"></p>':'<p class="mini">單月練習不列入排行榜。</p>'}
+  ${S.mode=='full'?'<button class="big" id="submitScore">提交理財健康指數</button><p id="scoreStatus" class="mini" role="status"></p>':'<p class="mini">單月練習不列入正式排行榜。</p>'}
   <button class="big ghost" id="showBoard">查看排行榜</button><button class="big" id="again">再玩一次完整挑戰</button><button class="big ghost" id="menu">回主選單</button>`;
   if($('submitScore'))$('submitScore').onclick=submitScore;
   $('showBoard').onclick=loadBoard;
