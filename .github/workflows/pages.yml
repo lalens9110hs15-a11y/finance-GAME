@@ -28,9 +28,10 @@ jobs:
           node <<'NODE'
           const fs = require('fs');
           const html = fs.readFileSync('index.html', 'utf8');
-          const scripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)];
-          if (!scripts.length) throw new Error('No inline JavaScript found in index.html');
-          scripts.forEach((match, index) => new Function(match[1]));
+          const start = html.indexOf('<script>');
+          const end = html.indexOf('</script>', start);
+          if (start < 0 || end < 0) throw new Error('Inline JavaScript not found in index.html');
+          new Function(html.slice(start + 8, end));
           const backend = fs.readFileSync('google-apps-script/Code.gs', 'utf8');
           new Function(backend);
           console.log('index.html and Code.gs JavaScript syntax checks passed.');
